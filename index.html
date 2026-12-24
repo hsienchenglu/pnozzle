@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pnozzle 設備管嘴位移</title>
+<style>
+:root { --navy:#20466a; --teal:#00859a; --bg:#dfe7ef; --line:#b9c6d3; }
+* { box-sizing:border-box; }
+body { margin:0; font-family:"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC",sans-serif; font-size:13px; color:#000; background:var(--bg); }
+#top { display:flex; align-items:center; gap:6px; padding:8px 10px; background:#fff; border-bottom:3px solid var(--teal); flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+.brand { margin-right:12px; } .brand b { font-size:26px; line-height:1; color:#173d65; } .brand b i { font-style:normal; color:#008b91; }
+.brand small { display:block; font-size:11px; color:#444; margin-top:2px; }
+button { font:inherit; padding:2px 8px; border:1px solid #8aa; border-radius:4px; background:#fff; cursor:pointer; white-space:nowrap; }
+button:hover { background:#eef6f8; }
+button.tbi { display:inline-flex; flex-direction:column; align-items:center; gap:2px; padding:4px 8px; min-width:68px; border-color:#cfd8e3; border-radius:8px; color:#183956; font-weight:bold; font-size:12px; }
+button.tbi .ic { width:28px; height:28px; }
+button.tbi.main { background:#d9f5e8; border-color:#9fd8bd; }
+#main { display:grid; grid-template-columns:minmax(420px, 640px) minmax(0, 1fr); gap:10px; padding:10px; align-items:start; }
+@media (max-width:900px) { #main { grid-template-columns:minmax(0, 1fr); } }
+#left, #right { min-width:0; }
+.card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:0 10px 8px; margin-bottom:8px; overflow-x:auto; }
+.card h3 { margin:0 -10px 6px; padding:4px 10px; font-size:14px; color:#fff; background:var(--navy); position:sticky; left:-10px; }
+label { display:inline-flex; align-items:center; gap:4px; margin:2px 10px 2px 0; }
+input, select { font:inherit; padding:1px 4px; border:1px solid #aab; border-radius:3px; }
+input.n { width:74px; text-align:right; } input.t { width:118px; } input.w { width:260px; }
+input:focus, select:focus, button:focus-visible { outline:2px solid var(--teal); outline-offset:0; }
+input.badv { border-color:#c00; background:#fee; }
+table { border-collapse:collapse; margin:4px 0 6px; } td, th { border:1px solid var(--line); padding:2px 5px; font-size:12px; text-align:left; white-space:nowrap; }
+th { background:#eef2f6; font-weight:bold; } td.r, th.r { text-align:right; font-variant-numeric:tabular-nums; }
+td.edit { padding:1px 2px; }
+td.edit input.t { width:96px; } td.edit input.n { width:62px; } td.edit select { max-width:104px; }
+.hint { color:#333; font-size:12px; margin:3px 0; line-height:1.5; }
+.err { color:#c00; font-weight:bold; } .warn { color:#a14e00; }
+.tabs { display:flex; gap:4px; flex-wrap:wrap; margin-bottom:6px; }
+.tabs button.on { background:var(--navy); color:#fff; border-color:var(--navy); }
+canvas { width:100%; height:430px; display:block; background:#fff; border:1px solid var(--line); border-radius:6px; touch-action:none; cursor:grab; }
+#report { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 16px; overflow-x:auto; }
+#report h1 { font-size:18px; } #report h2 { font-size:15px; border-bottom:2px solid var(--navy); padding-bottom:2px; margin:18px 0 6px; } #report h3 { font-size:13px; margin:10px 0 4px; }
+#report td { white-space:normal; }
+dialog { border:1px solid #8aa; border-radius:10px; padding:0; width:min(640px, 94vw); max-height:88vh; } dialog::backdrop { background:rgba(20,40,60,.45); }
+dialog h3 { margin:0; padding:8px 14px; background:var(--navy); color:#fff; font-size:15px; } dialog .b { padding:8px 14px; line-height:1.6; } dialog .f { text-align:right; padding:8px 14px; border-top:1px solid var(--line); }
+dialog pre { white-space:pre-wrap; font:inherit; margin:0; }
+@media print { body { background:#fff; } #top, #left, .noprint { display:none !important; } #main { display:block; padding:0; } #report { display:block !important; border:none; padding:0; overflow:visible; } h2, h3 { break-after:avoid; } tr { break-inside:avoid; } }
+</style>
+</head>
+<body>
+<div id="top">
+  <div class="brand"><b>p<i>nozzle</i></b><small>設備管嘴位移　版本 2026-12-24 09:10</small></div>
+  <button class="tbi" id="bOpen" title="開啟存過的 *.pnozzle.json"></button>
+  <button class="tbi" id="bSave" title="下載成 *.pnozzle.json"></button>
+  <button class="tbi main" id="bPs" title="開 pstress 模型檔，把位移寫到對應的節點，另存一份新檔"></button>
+  <button class="tbi" id="bCsv" title="mm 和度，照 CAESAR II 位移欄位的順序"></button>
+  <button class="tbi" id="bPrint" title="只印報表"></button>
+  <button class="tbi" id="bRep" title="下載報表網頁檔"></button>
+  <button class="tbi" id="bHelp"></button>
+  <button id="bSample">載入範例</button><button id="bNew">清空重來</button>
+  <span id="status" role="status" class="hint"></span>
+</div>
+<div id="main">
+  <div id="left"></div>
+  <div id="right">
+    <div class="card noprint"><h3>位移結果</h3><div id="sum"></div></div>
+    <div class="tabs noprint"><button id="t3" class="on">3D 圖</button><button id="tr">計算報表</button></div>
+    <div id="p3" class="card noprint" style="padding-top:8px">
+      <div><label>工況 <select id="vcase"></select></label><label>放大 <select id="vscale"><option value="0">自動</option><option>1</option><option>10</option><option>20</option><option>50</option><option>100</option></select></label>
+        <button data-v="iso">等角</button> <button data-v="front">前</button> <button data-v="top">上</button> <button data-v="side">側</button> <span id="vinfo" class="hint"></span></div>
+      <canvas id="cv"></canvas>
+      <div class="hint">灰線 = 冷態，紅線 = 熱態（位移放大）。左鍵拖曳旋轉、右鍵（或左右鍵一起按、Shift＋左鍵）拖曳平移、滾輪縮放、雙擊回全圖</div>
+    </div>
+    <div id="report" style="display:none"></div>
+  </div>
+</div>
+<input type="file" id="fOpen" accept=".json" hidden><input type="file" id="fPs" accept=".json" hidden>
+<dialog id="dlg"><h3 id="dt"></h3><div class="b" id="db"></div><div class="f"><button id="dx">關閉</button></div></dialog>
+<script>
+const MATS = {"cs": {"name": "碳鋼、低合金鋼（A516、A285、A106、1¼Cr、2¼Cr）", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [5.5, 5.9, 6.2, 6.4, 6.7, 6.9, 7.1, 7.3, 7.4, 7.6, 7.8, 7.9, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6]}, "ss": {"name": "不銹鋼 304／316／321／347", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [7.5, 8.0, 8.2, 8.5, 8.9, 9.2, 9.5, 9.7, 9.9, 10.0, 10.1, 10.2, 10.3, 10.4, 10.6, 10.7, 10.8, 10.8]}, "ss309": {"name": "不銹鋼 309／310／904L", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [7.1, 7.6, 7.8, 8.2, 8.5, 8.7, 8.9, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 9.9, 10.1, 10.2]}, "dup": {"name": "雙相不銹鋼 2205／2507", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [6.0, 6.5, 6.7, 7.0, 7.3, 7.4, 7.6, 7.7, 7.8, 7.9, 8.0, 8.1, 8.2, 8.3, 8.4, 8.4, 8.5, 8.5]}, "cr5": {"name": "5Cr–½Mo", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [5.6, 6.0, 6.2, 6.4, 6.7, 6.9, 7.0, 7.1, 7.2, 7.2, 7.3, 7.4, 7.5, 7.6, 7.6, 7.7, 7.8, 7.9]}, "cr9": {"name": "9Cr–1Mo", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [5.0, 5.4, 5.6, 5.8, 6.0, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 7.0, 7.1, 7.2, 7.4, 7.6]}, "cr12": {"name": "12Cr（405／410）", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [5.1, 5.5, 5.7, 5.9, 6.2, 6.3, 6.4, 6.5, 6.5, 6.6, 6.7, 6.7, 6.8, 6.8, 6.9, 6.9, 7.0, 7.0]}, "cr17": {"name": "17Cr（430）", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [4.5, 4.9, 5.1, 5.3, 5.5, 5.7, 5.8, 5.9, 6.0, 6.1, 6.2, 6.2, 6.3, 6.4, 6.4, 6.5, 6.5, 6.6]}, "n200": {"name": "純鎳 200／201", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400], "a": [5.3, 6.0, 6.3, 6.6, 7.2, 7.5, 7.7, 7.9, 8.0, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9]}, "n400": {"name": "Monel 400", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [5.8, 6.8, 7.2, 7.7, 8.1, 8.3, 8.5, 8.7, 8.8, 8.9, 8.9, 9.0, 9.1, 9.1, 9.2, 9.2, 9.3, 9.3]}, "n600": {"name": "Inconel 600", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [5.5, 6.1, 6.4, 6.8, 7.1, 7.3, 7.5, 7.6, 7.8, 7.9, 8.0, 8.2, 8.3, 8.4, 8.6, 8.7, 8.9, 9.0]}, "n625": {"name": "Inconel 625", "T": [70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [6.7, 7.1, 7.2, 7.3, 7.4, 7.4, 7.5, 7.6, 7.7, 7.9, 8.0, 8.2, 8.4, 8.5, 8.7]}, "n800": {"name": "Incoloy 800", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [5.9, 6.9, 7.4, 7.9, 8.4, 8.6, 8.8, 8.9, 9.0, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.8, 10.0]}, "n825": {"name": "Incoloy 825", "T": [-50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000], "a": [7.2, 7.5, 7.7, 7.9, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6]}, "n276": {"name": "Hastelloy C-276", "T": [70, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500], "a": [6.0, 6.3, 6.5, 6.7, 6.9, 7.1, 7.2, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 8.0, 8.1]}, "ti": {"name": "鈦", "T": [-50, 70, 200, 300, 400, 500, 600, 700, 800], "a": [4.5, 4.6, 4.7, 4.8, 4.8, 4.9, 4.9, 5.0, 5.1]}, "al": {"name": "鋁合金", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600], "a": [9.9, 10.9, 11.6, 12.1, 13.0, 13.3, 13.6, 13.9, 14.2]}, "cu": {"name": "銅", "T": [-325, -150, -50, 70, 200, 300, 400, 500, 600], "a": [7.7, 8.7, 9.0, 9.3, 9.6, 9.7, 9.8, 9.9, 10.0]}, "ci": {"name": "灰鑄鐵", "T": [70, 200, 300, 400, 500, 600, 700, 800, 900, 1000], "a": [5.8, 5.8, 5.9, 6.1, 6.3, 6.5, 6.7, 6.8, 7.0, 7.2]}, "di": {"name": "球墨鑄鐵", "T": [-150, -50, 70, 200, 300, 400, 500, 600, 700, 800, 900, 1000], "a": [4.9, 5.3, 5.7, 6.0, 6.3, 6.6, 6.8, 7.0, 7.1, 7.3, 7.4, 7.5]}}, ICONS = {"開模型": "<svg viewBox=\"0 0 32 32\" class=\"ic\" aria-hidden=\"true\"><g stroke-width=\"2.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M3 27V6H11L15 10H16M3 27L7 17H30L26 27Z\" fill=\"none\" stroke=\"#20466a\"/><path d=\"M18 5L24 2L30 5V12L24 15L18 12ZM18 5L24 8L30 5M24 8V15\" fill=\"none\" stroke=\"#00859a\"/><\/g><\/svg>", "存模型": "<svg viewBox=\"0 0 32 32\" class=\"ic\" aria-hidden=\"true\"><g stroke-width=\"2.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M4 28V4H22L28 10V28ZM10 4V11H21V4\" fill=\"none\" stroke=\"#20466a\"/><path d=\"M10 17L16 14L22 17V23L16 26L10 23ZM10 17L16 20L22 17M16 20V26\" fill=\"none\" stroke=\"#00859a\"/><\/g><\/svg>", "列印報表": "<svg viewBox=\"0 0 32 32\" class=\"ic\" aria-hidden=\"true\"><g stroke-width=\"2.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M8 22H3V11H29V22H24M8 11V4H24V11M24 15H25\" fill=\"none\" stroke=\"#20466a\"/><path d=\"M9 19H23V28H9ZM13 23H19\" fill=\"none\" stroke=\"#00859a\"/><\/g><\/svg>", "下載報表": "<svg viewBox=\"0 0 32 32\" class=\"ic\" aria-hidden=\"true\"><g stroke-width=\"2.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M16 28H5V4H19L26 11V14M19 4V11H26M10 21V17M15 21V12\" fill=\"none\" stroke=\"#20466a\"/><path d=\"M25 17V26M20 22L25 27L30 22M20 30H30\" fill=\"none\" stroke=\"#00859a\"/><\/g><\/svg>", "說明": "<svg viewBox=\"0 0 32 32\" class=\"ic\" aria-hidden=\"true\"><g stroke-width=\"2.2\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M16 3A13 13 0 1 1 15.99 3Z\" fill=\"none\" stroke=\"#20466a\"/><path d=\"M11 12C11 5 23 7 20 14C19 16 16 16 16 19M16 23V23.5\" fill=\"none\" stroke=\"#00859a\"/><\/g><\/svg>"}, SAMPLE = {"format": "pnozzle v1", "title": "範例：塔、換熱器、泵、儲槽", "ambient": 21, "cases": ["操作", "設計"], "eqs": [{"type": "vert", "tag": "T-101 塔（裙座）", "Es": 0, "od": 2400, "base": [], "zones": [{"name": "裙座", "kind": "sup", "from": 0, "to": 4000, "mat": "cs", "T": [null, null]}, {"name": "塔下段", "kind": "shell", "from": 4000, "to": 14000, "mat": "cs", "T": [200, 250]}, {"name": "塔上段", "kind": "shell", "from": 14000, "to": 30000, "mat": "cs", "T": [150, 200]}], "nozzles": [{"name": "N1 側面", "node": "10", "elev": 20000, "attach": null, "az": 0, "R": 1450}, {"name": "N2 塔頂", "node": "", "elev": 30600, "attach": 30000, "az": 0, "R": 0}, {"name": "N3 塔底（穿出裙座）", "node": "", "elev": 1500, "attach": 4000, "az": 90, "R": 1700}]}, {"type": "horz", "tag": "E-101 換熱器", "axis": "Z", "od": 1000, "Hs": 600, "matS": "cs", "Ts": [null, null], "base": [], "zones": [{"name": "管箱", "kind": "shell", "from": -1800, "to": -600, "mat": "cs", "T": [120, 150]}, {"name": "殼側", "kind": "shell", "from": -600, "to": 5000, "mat": "cs", "T": [200, 250]}], "nozzles": [{"name": "S1 殼側上", "node": "20", "s": 4000, "dir": "+Y", "R": 750, "h": 0}, {"name": "T1 管箱下", "node": "", "s": -1200, "dir": "-Y", "R": 750, "h": 0}]}, {"type": "point", "tag": "P-101 泵", "mat": "cs", "T": [200, 250], "base": [], "nozzles": [{"name": "吸入", "node": "", "x": 0, "y": 0, "z": 400}, {"name": "吐出", "node": "", "x": -250, "y": 350, "z": 0}]}, {"type": "tank", "tag": "TK-101 儲槽", "D": 80000, "t": 34, "mat": "cs", "T": [60, 90], "G": 1, "H": [19200, 19200], "E": null, "base": [], "nozzles": [{"name": "低位出口", "node": "", "L": 630, "az": 0, "p": 300}]}]};
+// pnozzle 計算核心（不碰畫面；node 也能直接測）。長度 mm、溫度 °C、位移 mm、轉角 度。全域 Y 向上。
+const PN = (() => {
+  const AX = {'+X': [1, 0, 0], '-X': [-1, 0, 0], '+Y': [0, 1, 0], '-Y': [0, -1, 0], '+Z': [0, 0, 1], '-Z': [0, 0, -1]};
+  const num = v => v !== null && v !== undefined && v !== '' && isFinite(v);
+  const f1 = v => String(Math.round(v * 10) / 10);
+  const interp = (x, X, Y) => {
+    if (x <= X[0]) return Y[0];
+    for (let i = 1; i < X.length; i++) if (x <= X[i]) return Y[i - 1] + (Y[i] - Y[i - 1]) * (x - X[i - 1]) / (X[i] - X[i - 1]);
+    return Y[Y.length - 1];
+  };
+  class Bad extends Error {}
+  const need = (v, what) => { if (!num(v)) throw new Bad('請填「' + what + '」'); return +v; };
+
+  // 熱應變：係數表是「70 °F 起算的平均值」，所以兩個溫度各算一次再相減
+  function strain(m, T, Ta, warn) {
+    if (m.mat === 'custom') { const a = need(m.alpha, '自訂 α'); return {eps: a * 1e-6 * (T - Ta), a}; }
+    const M = MATS[m.mat]; if (!M) throw new Bad('沒有選材料');
+    const F = c => c * 1.8 + 32, e = c => interp(F(c), M.T, M.a) * 1e-6 * (F(c) - 70);
+    for (const t of [T, Ta]) if (F(t) < M.T[0] - 1e-6 || F(t) > M.T[M.T.length - 1] + 1e-6) warn('溫度 ' + f1(t) + ' °C 超出「' + M.name + '」係數表範圍，用表端的值估算');
+    const eps = e(T) - e(Ta);
+    return {eps, a: Math.abs(T - Ta) > 1e-9 ? eps / (T - Ta) * 1e6 : interp(F(T), M.T, M.a) * 1.8};
+  }
+
+  // 沿一條軸，把 [a, b] 依分段切開；回傳 [{z, L}]，L 帶正負號
+  function pieces(zones, a, b, what) {
+    const lo = Math.min(a, b), hi = Math.max(a, b), sg = b >= a ? 1 : -1, out = [];
+    let got = 0;
+    for (const z of zones) {
+      const L = Math.min(z.to, hi) - Math.max(z.from, lo);
+      if (L > 1e-6) { out.push({z, L: sg * L}); got += L; }
+    }
+    if (Math.abs(got - (hi - lo)) > 0.5) throw new Bad(what + ' ' + f1(lo) + '～' + f1(hi) + ' mm 之間有沒填到的分段');
+    return sg > 0 ? out : out.reverse();
+  }
+  function checkZones(zones, what) {
+    if (!zones.length) throw new Bad('請至少填一個分段');
+    zones.forEach((z, i) => { need(z.from, '分段 ' + (i + 1) + ' 起點'); need(z.to, '分段 ' + (i + 1) + ' 終點');
+      if (+z.to <= +z.from) throw new Bad('分段 ' + (i + 1) + ' 的終點要大於起點'); });
+    const s = zones.map(z => ({...z, from: +z.from, to: +z.to})).sort((p, q) => p.from - q.from);
+    for (let i = 1; i < s.length; i++) if (s[i].from < s[i - 1].to - 0.5) throw new Bad(what + '分段重疊：' + f1(s[i].from) + ' mm 附近');
+    return s;
+  }
+  const horiz = az => { const r = need(az, '水平方位') * Math.PI / 180; const c = x => Math.abs(x) < 1e-12 ? 0 : x; return [c(Math.cos(r)), 0, c(Math.sin(r))]; };
+
+  // 一個管嘴、一個工況：回傳逐段計算 segs 和合計 d[6]
+  function nozzleCase(eq, nz, k, Ta) {
+    const warns = [], warn = t => { if (!warns.includes(t)) warns.push(t); }, segs = [];
+    const Tz = (z, zones) => {
+      if (z.T && num(z.T[k])) return {T: +z.T[k]};
+      if (z.kind !== 'sup') throw new Bad('請填「' + (z.name || '分段') + '」的溫度');
+      const sh = zones.filter(q => q.kind !== 'sup');
+      const n = sh.find(q => Math.abs(q.from - z.to) < 0.5 || Math.abs(q.to - z.from) < 0.5) || sh[0];
+      if (!n) throw new Bad('請填「' + (z.name || '支撐段') + '」的溫度');
+      warn('「' + (z.name || '支撐段') + '」沒填溫度，用（殼溫＋環境）÷2 = ' + f1((need(n.T && n.T[k], (n.name || '分段') + ' 溫度') + Ta) / 2) + ' °C 估算');
+      return {T: (+n.T[k] + Ta) / 2};
+    };
+    const add = (name, dir, L, m, T, neck) => {
+      if (Math.abs(L) < 1e-9) return;
+      const s = strain(m, T, Ta, warn), v = dir.map(x => x * L * s.eps);
+      segs.push({name, dir, L, mat: m.mat === 'custom' ? '自訂 α' : MATS[m.mat].name, T, a: s.a, eps: s.eps, d: v, neck: !!neck});
+    };
+    let rot = [0, 0, 0], p0, p1;
+    if (eq.type === 'vert') {
+      const Z = checkZones(eq.zones, '標高'), Es = need(eq.Es, '固定點標高'), EF = need(nz.elev, '法蘭面標高');
+      const top = Z[Z.length - 1].to, bot = Z[0].from, sh = Z.filter(z => z.kind !== 'sup');
+      if (!sh.length) throw new Bad('分段裡至少要有一段「殼體」');
+      let EA = num(nz.attach) ? +nz.attach : Math.max(Math.min(EF, top), bot);
+      let hit = sh.find(z => EA >= z.from - 1e-6 && EA <= z.to + 1e-6);
+      if (!hit) {
+        if (Z.some(z => EA >= z.from && EA <= z.to)) throw new Bad('管嘴標高落在裙座／支腿段：請填「開孔標高」（管嘴離開殼體的標高，例如殼底）');
+        throw new Bad('開孔標高 ' + f1(EA) + ' mm 不在殼體分段內');
+      }
+      for (const {z, L} of pieces(Z, Es, EA, '標高')) add((z.name || '分段') + '　垂直', AX['+Y'], L, z, Tz(z, Z).T);
+      const Th = Tz(hit, Z).T;
+      add('開孔到法蘭面　垂直', AX['+Y'], EF - EA, hit, Th, true);
+      const R = num(nz.R) ? +nz.R : 0;
+      if (R < 0) throw new Bad('中心到法蘭面的水平距離不能是負的');
+      const h = R > 0 ? horiz(nz.az) : [1, 0, 0];
+      add('中心到法蘭面　水平', h, R, hit, Th, true);
+      p0 = [0, EA, 0]; p1 = [h[0] * R, EF, h[2] * R];
+    } else if (eq.type === 'horz') {
+      const Z = checkZones(eq.zones, '軸向'), ax = eq.axis === 'X' ? AX['+X'] : AX['+Z'], s = need(nz.s, '軸向位置'), dir = AX[nz.dir];
+      if (!dir) throw new Bad('請選管嘴方向');
+      const at = x => { const z = Z.find(q => x >= q.from - 1e-6 && x <= q.to + 1e-6); if (!z) throw new Bad('軸向位置 ' + f1(x) + ' mm 不在分段內'); return z; };
+      const z0 = at(0), T0 = Tz(z0, Z).T, zn = at(s), Tn = Tz(zn, Z).T, od = need(eq.od, '殼外徑'), Hs = num(eq.Hs) ? +eq.Hs : 0;
+      if (Hs > 0) {
+        let Ts = eq.Ts && eq.Ts[k];
+        if (!num(Ts)) { Ts = (T0 + Ta) / 2; warn('鞍座沒填溫度，用（殼溫＋環境）÷2 = ' + f1(Ts) + ' °C 估算'); }
+        add('鞍座　底板到殼底', AX['+Y'], Hs, {mat: eq.matS, alpha: eq.alphaS}, +Ts);
+      }
+      add('殼底到中心線　垂直', AX['+Y'], od / 2, z0, T0);
+      for (const {z, L} of pieces(Z, 0, s, '軸向')) add((z.name || '分段') + '　軸向', ax, L, z, Tz(z, Z).T);
+      const h = num(nz.h) ? +nz.h : 0, R = need(nz.R, '中心到法蘭面的距離');
+      add('管嘴中心離中心線的高差', AX['+Y'], h, zn, Tn, true);
+      add('中心到法蘭面', dir, R, zn, Tn, true);
+      p0 = ax.map((x, i) => x * s + (i === 1 ? Hs + od / 2 : 0)); p1 = p0.map((x, i) => x + dir[i] * R + (i === 1 ? h : 0));
+    } else if (eq.type === 'point') {
+      const T = need(eq.T && eq.T[k], '設備溫度'), v = [need(nz.x, 'X 距離'), need(nz.y, 'Y 距離'), need(nz.z, 'Z 距離')];
+      ['X', 'Y', 'Z'].forEach((n, i) => add('固定點到法蘭面　' + n, AX['+' + n], v[i], eq, T, true));
+      p0 = [0, 0, 0]; p1 = v;
+    } else if (eq.type === 'tank') {
+      const T = need(eq.T && eq.T[k], '儲槽溫度'), D = need(eq.D, '儲槽直徑'), t = need(eq.t, '底層殼厚'), G = need(eq.G, '液體比重');
+      const H = need(eq.H && eq.H[k], '液位'), L = need(nz.L, '管嘴中心離槽底高度'), pr = need(nz.p, '殼到法蘭面距離'), R = D / 2, n = horiz(nz.az);
+      if (D <= 0 || t <= 0 || L < 0 || H < 0) throw new Bad('儲槽直徑、殼厚要大於 0，液位、高度不能是負的');
+      const E = num(eq.E) ? +eq.E : interp(T, [20, 93, 150, 200, 260], [203000, 199000, 195000, 191000, 188000]);
+      if (D <= 36000) warn('直徑 ' + f1(D / 1000) + ' m ≤ 36 m，不在 API 650 附錄 P 適用範圍；液重造成的徑向位移和轉角只能當參考');
+      add('槽底到管嘴　垂直', AX['+Y'], L, eq, T);
+      add('中心到法蘭面　水平', n, R + pr, eq, T);
+      if (H > L) {
+        const b = 1.285 / Math.sqrt(R * t), x = b * L, c = 9.8e-6 * G * H * R * R / (E * t);
+        const W = c * (1 - Math.exp(-x) * Math.cos(x) - L / H), th = c * (1 / H - b * Math.exp(-x) * (Math.cos(x) + Math.sin(x)));
+        segs.push({name: '液重　徑向外鼓 W', dir: n, L: null, mat: 'E = ' + Math.round(E) + ' MPa', T, a: null, eps: null, d: n.map(q => q * W)});
+        segs.push({name: '液重　轉角 θ 造成法蘭面上下', dir: AX['+Y'], L: pr, mat: 'θ = ' + th.toFixed(5) + ' rad', T, a: null, eps: null, d: [0, th * pr, 0], neck: true});
+        const r = th * 180 / Math.PI; rot = [-n[2] * r, 0, n[0] * r];       // 繞 n × Y：θ 正 = 管嘴外端往上
+      } else if (H > 0) warn('液位沒有高過管嘴，沒有計算液重位移');
+      p0 = [n[0] * R, L, n[2] * R]; p1 = [n[0] * (R + pr), L, n[2] * (R + pr)];
+    } else throw new Bad('設備型式不對');
+    const b = (eq.base && eq.base[k]) || [], bv = [0, 1, 2].map(i => num(b[i]) ? +b[i] : 0);
+    if (bv.some(x => x)) segs.push({name: '另外給的位移（基礎沉陷、支撐結構等）', dir: null, L: null, mat: '', T: null, a: null, eps: null, d: bv});
+    const sum = q => [0, 1, 2].map(i => q.reduce((s, g) => s + g.d[i], 0));
+    return {segs, d: sum(segs).concat(rot), d0: sum(segs.filter(s => !s.neck)), p0, p1, warns};
+  }
+
+  function calc(P) {
+    const Ta = +P.ambient, out = [];
+    P.eqs.forEach((eq, i) => eq.nozzles.forEach((nz, j) => {
+      const r = {eq: i, nz: j, tag: eq.tag, name: nz.name, node: nz.node, cases: [], error: null};
+      try { if (!num(P.ambient)) throw new Bad('請填安裝溫度'); P.cases.forEach((c, k) => r.cases.push(nozzleCase(eq, nz, k, Ta))); }
+      catch (e) { if (!(e instanceof Bad)) throw e; r.error = e.message; }
+      out.push(r);
+    }));
+    return out;
+  }
+
+  // 寫進 pstress 模型（in、度）。回傳 {model, log}
+  function mergePstress(model, P, res) {
+    if (!model || !Array.isArray(model.elements)) throw new Bad('這不是 pstress 的模型檔');
+    const m = JSON.parse(JSON.stringify(model)), log = [], nodes = new Map();
+    for (const e of m.elements) for (const n of [e.from, e.to]) nodes.set(String(n), n);
+    const seen = new Set(); let n = 0;
+    for (const r of res) {
+      const id = r.tag + ' ' + r.name, nd = String(r.node ?? '').trim();
+      if (!nd) { log.push('略過 ' + id + '：沒填節點號'); continue; }
+      if (r.error) { log.push('略過 ' + id + '：' + r.error); continue; }
+      if (!nodes.has(nd)) { log.push('略過 ' + id + '：模型裡沒有節點 ' + nd); continue; }
+      if (seen.has(nd)) throw new Bad('節點 ' + nd + ' 被兩個管嘴用到，請改節點號');
+      seen.add(nd);
+      const D = {}; r.cases.forEach((c, k) => D['D' + (k + 1)] = c.d.map((v, i) => +(i < 3 ? v / 25.4 : v).toFixed(6) + 0));
+      const fx = (m.nozzles || []).find(q => String(q.node) === nd);
+      const clean = o => { for (const k of Object.keys(o)) if (/^D\d$/.test(k)) delete o[k]; return Object.assign(o, D); };
+      if (fx) { clean(fx); log.push('節點 ' + nd + '（' + id + '）：寫進管嘴柔性的容器端位移'); }
+      else {
+        m.displacements = m.displacements || [];
+        const old = m.displacements.find(q => String(q.node) === nd);
+        if (old) { clean(old); delete old.free; log.push('節點 ' + nd + '（' + id + '）：換掉原來的位移'); }
+        else { m.displacements.push({node: nodes.get(nd), ...D}); log.push('節點 ' + nd + '（' + id + '）：新增位移'); }
+        const b = (m.restraints || []).length;
+        m.restraints = (m.restraints || []).filter(q => !(String(q.node) === nd && String(q.type).toUpperCase() === 'ANC'));
+        if (m.restraints.length < b) log.push('節點 ' + nd + '：原來的 ANC 固定點已拿掉（六個方向改由位移固定，不拿掉位移不會生效）');
+      }
+      if (r.cases.some(c => c.d.slice(3).some(v => Math.abs(v) > 1e-9))) log.push('⚠ 節點 ' + nd + ' 有轉角（度）：要用 2026-12-24 以後的 pstress 分析，更早的版本會把度當成弧度，結果會錯');
+      n++;
+    }
+    if (!n) throw new Bad('沒有任何管嘴可以寫入：\n' + log.join('\n'));
+    for (const c of m.load_cases || []) {
+      const d = String(c.def || ''), t = /\bT([1-9])\b/.exec(d);
+      if (t && !/\bD[1-9]\b/.test(d)) { c.def = d.replace(/\bT([1-9])\b/, 'D$1+T$1'); log.push('工況 ' + c.id + '：' + d + ' → ' + c.def + '（原來沒有加端點位移）'); }
+    }
+    let nt = 1; for (const e of m.elements) for (let k = 2; k <= 9; k++) if (num(e['T' + k])) nt = Math.max(nt, k);
+    if (nt > P.cases.length) log.push('⚠ 模型有 ' + nt + ' 組溫度，這裡只算了 ' + P.cases.length + ' 組；沒給的工況，pstress 會沿用 D1');
+    const a = (+(m.ambient ?? 70) - 32) / 1.8;
+    if (Math.abs(a - P.ambient) > 1) log.push('⚠ 安裝溫度不同：模型 ' + f1(a) + ' °C，這裡 ' + f1(+P.ambient) + ' °C');
+    return {model: m, log};
+  }
+  return {calc, mergePstress, strain, interp, Bad, num};
+})();
+if (typeof module !== 'undefined') module.exports = PN;
+
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const clone = o => JSON.parse(JSON.stringify(o)), num = PN.num;
+const TYPES = {vert: '立式：塔、立式槽', horz: '臥式：換熱器、臥槽', point: '泵、壓縮機、汽輪機、其他', tank: '平底儲槽（含液重）'};
+const NEWEQ = {
+  vert: () => ({type: 'vert', tag: '塔', Es: 0, od: null, base: [], zones: [{name: '裙座', kind: 'sup', from: 0, to: 3000, mat: 'cs', T: []}, {name: '殼體', kind: 'shell', from: 3000, to: 15000, mat: 'cs', T: []}], nozzles: [NEWNZ.vert()]}),
+  horz: () => ({type: 'horz', tag: '換熱器', axis: 'X', od: null, Hs: null, matS: 'cs', Ts: [], base: [], zones: [{name: '殼體', kind: 'shell', from: -1000, to: 5000, mat: 'cs', T: []}], nozzles: [NEWNZ.horz()]}),
+  point: () => ({type: 'point', tag: '泵', mat: 'cs', T: [], base: [], nozzles: [NEWNZ.point()]}),
+  tank: () => ({type: 'tank', tag: '儲槽', D: null, t: null, mat: 'cs', T: [], G: 1, H: [], E: null, base: [], nozzles: [NEWNZ.tank()]})};
+const NEWNZ = {vert: () => ({name: 'N1', node: '', elev: null, attach: null, az: 0, R: null}), horz: () => ({name: 'N1', node: '', s: 0, dir: '+Y', R: null, h: 0}),
+  point: () => ({name: 'N1', node: '', x: 0, y: 0, z: 0}), tank: () => ({name: 'N1', node: '', L: null, az: 0, p: 200})};
+let P, cur = 0, R = [];
+
+// ---------- 輸入 ----------
+const get = p => p.split('.').reduce((o, k) => o == null ? o : o[k], P);
+const set = (p, v) => { const k = p.split('.'), l = k.pop(); k.reduce((o, q) => o[q] ?? (o[q] = []), P)[l] = v; };
+const inN = (p, lab) => `<input class="n" inputmode="decimal" data-p="${p}" data-t="n" aria-label="${lab}" value="${get(p) ?? ''}">`;
+const inT = (p, lab, c = 't') => `<input class="${c}" data-p="${p}" aria-label="${lab}" value="${esc(get(p))}">`;
+const sel = (p, lab, opts) => `<select data-p="${p}" data-s="1" aria-label="${lab}">` + opts.map(([v, t]) => `<option value="${v}"${get(p) === v ? ' selected' : ''}>${t}</option>`).join('') + '</select>';
+const matSel = (p, pa) => sel(p, '材料', Object.entries(MATS).map(([k, m]) => [k, m.name]).concat([['custom', '自訂 α']])) + (get(p) === 'custom' ? ' ' + inN(pa, 'α ×10⁻⁶/°C') + ' ×10⁻⁶/°C' : '');
+const tHead = t => P.cases.map((c, k) => `<th class="r">${t}<br>D${k + 1} ${esc(c)}</th>`).join('');
+const tCell = (p, t) => P.cases.map((c, k) => `<td class="edit">${inN(p + '.' + k, t + ' D' + (k + 1))}</td>`).join('');
+const DIRS = ['+X', '-X', '+Y', '-Y', '+Z', '-Z'];
+function form() {
+  const e = P.eqs[cur], q = 'eqs.' + cur + '.';
+  let h = `<div class="card"><h3>專案</h3><label>標題 ${inT('title', '標題', 'w')}</label><label>安裝溫度 ${inN('ambient', '安裝溫度')} °C</label>
+    <div>工況（最多 9 組，對應 CAESAR／pstress 的 D1～D9）：</div>${P.cases.map((c, k) => `<label>D${k + 1} ${inT('cases.' + k, '工況名稱')}${P.cases.length > 1 ? `<button data-a="delcase" data-i="${k}" title="刪除這個工況">✕</button>` : ''}</label>`).join('')}
+    ${P.cases.length < 9 ? '<button data-a="addcase">＋工況</button>' : ''}</div>
+    <div class="card"><h3>設備</h3><div class="tabs">${P.eqs.map((x, i) => `<button data-a="eq" data-i="${i}" class="${i === cur ? 'on' : ''}">${esc(x.tag || '（未命名）')}</button>`).join('')}</div>
+    <label>新增 <select id="addeq"><option value="">選型式…</option>${Object.entries(TYPES).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
+    ${e ? `<button data-a="dupeq">複製這台</button> <button data-a="deleq">刪除這台</button>` : ''}</div>`;
+  if (e) {
+    h += `<div class="card"><h3>${TYPES[e.type]}</h3><label>名稱 ${inT(q + 'tag', '設備名稱', 'w')}</label><br>`;
+    const zones = lab => `<table><tr><th>分段</th>${e.type === 'vert' ? '<th>種類</th>' : ''}<th>${lab} 從 mm</th><th>到 mm</th><th>材料</th>${tHead('平均溫度 °C')}<th></th></tr>` +
+      e.zones.map((z, i) => { const p = q + 'zones.' + i + '.'; return `<tr><td class="edit">${inT(p + 'name', '分段名稱')}</td>${e.type === 'vert' ? `<td class="edit">${sel(p + 'kind', '種類', [['sup', '裙座／支腿'], ['shell', '殼體']])}</td>` : ''}
+        <td class="edit">${inN(p + 'from', '從')}</td><td class="edit">${inN(p + 'to', '到')}</td><td class="edit">${matSel(p + 'mat', p + 'alpha')}</td>${tCell(p + 'T', '溫度')}<td><button data-a="delz" data-i="${i}" title="刪除這段">✕</button></td></tr>`; }).join('') + '</table><button data-a="addz">＋分段</button>';
+    if (e.type === 'vert') h += `<label>固定點標高 ${inN(q + 'Es', '固定點標高')} mm</label><label>殼外徑（只給 3D 圖用） ${inN(q + 'od', '殼外徑')} mm</label>
+      <div class="hint">固定點 = 基礎板底或吊耳支撐面。裙座溫度不知道可以留空，會用（殼溫＋環境）÷2。</div>` + zones('標高');
+    if (e.type === 'horz') h += `<label>殼體方向 ${sel(q + 'axis', '殼體方向', [['X', 'X'], ['Z', 'Z']])}</label><label>殼外徑 ${inN(q + 'od', '殼外徑')} mm</label><br>
+      <table><tr><th>鞍座高（底板到殼底）mm</th><th>鞍座材料</th>${tHead('鞍座溫度 °C')}</tr><tr><td class="edit">${inN(q + 'Hs', '鞍座高')}</td><td class="edit">${matSel(q + 'matS', q + 'alphaS')}</td>${tCell(q + 'Ts', '鞍座溫度')}</tr></table>
+      <div class="hint">軸向位置從<b>固定鞍座</b>算起 = 0，往 +${e.axis} 為正。另一個鞍座要能滑動。鞍座溫度可留空。</div>` + zones('軸向位置');
+    if (e.type === 'point') h += `<label>材料 ${matSel(q + 'mat', q + 'alpha')}</label><table><tr>${tHead('設備溫度 °C')}</tr><tr>${tCell(q + 'T', '設備溫度')}</tr></table>
+      <div class="hint">固定點：泵是中心線支撐的固定腳；汽輪機、壓縮機照廠家圖的固定點（fixed point）。</div>`;
+    if (e.type === 'tank') h += `<label>直徑 ${inN(q + 'D', '直徑')} mm</label><label>最下層殼厚 ${inN(q + 't', '殼厚')} mm</label><label>液體比重 ${inN(q + 'G', '比重')}</label><label>材料 ${matSel(q + 'mat', q + 'alpha')}</label><label>E（空白自動） ${inN(q + 'E', '彈性模數')} MPa</label>
+      <table><tr><th></th>${tHead('')}</tr><tr><th>溫度 °C</th>${tCell(q + 'T', '溫度')}</tr><tr><th>液位 mm</th>${tCell(q + 'H', '液位')}</tr></table>
+      <div class="hint">液重公式出自 API 650 附錄 P，適用直徑大於 36 m、最下層殼板的管嘴。滿液和空槽都要各做一個工況。</div>`;
+    const NC = {vert: [['elev', '法蘭面標高 mm'], ['attach', '開孔標高 mm<br>（空白 = 同左）'], ['az', '水平方位 °'], ['R', '中心到法蘭面<br>水平距離 mm']], horz: [['s', '軸向位置 mm'], ['dir', '管嘴方向'], ['R', '中心線到<br>法蘭面 mm'], ['h', '高出中心線 mm']],
+      point: [['x', '固定點到法蘭面 X mm'], ['y', 'Y mm'], ['z', 'Z mm']], tank: [['L', '離槽底高度 mm'], ['az', '水平方位 °'], ['p', '殼到法蘭面 mm']]}[e.type];
+    h += `</div><div class="card"><h3>管嘴</h3><table><tr><th>名稱</th><th>節點號</th>${NC.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr>` +
+      e.nozzles.map((n, i) => { const p = q + 'nozzles.' + i + '.'; return `<tr><td class="edit">${inT(p + 'name', '管嘴名稱')}</td><td class="edit"><input class="n" data-p="${p}node" aria-label="節點號" value="${esc(n.node)}"></td>` +
+        NC.map(c => `<td class="edit">${c[0] === 'dir' ? sel(p + 'dir', '方向', DIRS.map(d => [d, d])) : inN(p + c[0], c[1].replace(/<br>/g, ''))}</td>`).join('') + `<td><button data-a="deln" data-i="${i}" title="刪除這個管嘴">✕</button></td></tr>`; }).join('') + `</table><button data-a="addn">＋管嘴</button>
+      <div class="hint">${{vert: '水平方位：0° = +X，90° = +Z，180° = −X，270° = −Z。塔底管嘴穿出裙座時，「開孔標高」要填殼底標高，因為它是先隨裙座往上、再隨管嘴往下。', horz: '管箱端面的管嘴，方向選殼體軸的方向。', point: '從固定點量到法蘭面，往 +X、+Y、+Z 為正。', tank: '水平方位：0° = +X，90° = +Z，180° = −X，270° = −Z。'}[e.type]}節點號 = pstress／CAESAR 模型裡這個管嘴的節點。</div></div>
+      <div class="card"><h3>另外加上的位移（選填）</h3><table><tr><th>mm</th><th>DX</th><th>DY</th><th>DZ</th></tr>${P.cases.map((c, k) => `<tr><th>D${k + 1} ${esc(c)}</th>${[0, 1, 2].map(j => `<td class="edit">${inN(q + 'base.' + k + '.' + j, 'XYZ'[j] + ' 位移 D' + (k + 1))}</td>`).join('')}</tr>`).join('')}</table>
+      <div class="hint">例如基礎沉陷（往下填負的）、設備放在會熱脹的鋼構上、上下疊放時下面那台的伸長。</div></div>`;
+  }
+  $('left').innerHTML = h;
+}
+$('left').addEventListener('input', ev => {
+  const t = ev.target, p = t.dataset.p; if (!p) return;
+  let v = t.value;
+  if (t.dataset.t === 'n') { const s = v.trim().replace(/[，,]/g, '').replace(/^－/, '-'); const ok = s === '' || (s !== '' && isFinite(s)); t.classList.toggle('badv', !ok); v = s === '' ? null : ok ? +s : null; }
+  set(p, v); if (t.dataset.s) form(); update();
+});
+$('left').addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.id === 'addeq' && t.value) { P.eqs.push(NEWEQ[t.value]()); cur = P.eqs.length - 1; form(); update(); }
+  else if (t.dataset.p === 'title' || /^cases\.|\.tag$/.test(t.dataset.p || '')) form();
+});
+$('left').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-a]'); if (!b) return;
+  const i = +b.dataset.i, e = P.eqs[cur], ask = t => confirm(t);
+  const byCase = f => P.eqs.forEach(x => { [x.T, x.Ts, x.H, x.base, ...(x.zones || []).map(z => z.T)].forEach(a => a && f(a)); });
+  switch (b.dataset.a) {
+    case 'eq': cur = i; break;
+    case 'addcase': P.cases.push('工況 ' + (P.cases.length + 1)); break;
+    case 'delcase': if (!ask('刪除工況「' + P.cases[i] + '」和它的所有溫度？')) return; byCase(a => a.splice(i, 1)); P.cases.splice(i, 1); break;
+    case 'dupeq': P.eqs.splice(cur + 1, 0, clone(e)); cur++; P.eqs[cur].tag += '（複製）'; P.eqs[cur].nozzles.forEach(n => n.node = ''); break;
+    case 'deleq': if (!ask('刪除「' + e.tag + '」？')) return; P.eqs.splice(cur, 1); cur = Math.max(0, cur - 1); break;
+    case 'addz': { const l = e.zones[e.zones.length - 1]; e.zones.push({name: '殼體', kind: 'shell', from: l ? l.to : 0, to: null, mat: l ? l.mat : 'cs', alpha: l && l.alpha, T: []}); break; }
+    case 'delz': e.zones.splice(i, 1); break;
+    case 'addn': e.nozzles.push({...NEWNZ[e.type](), name: 'N' + (e.nozzles.length + 1)}); break;
+    case 'deln': e.nozzles.splice(i, 1); break;
+  }
+  form(); update();
+});
+
+// ---------- 結果 ----------
+const F = (v, n = 2) => { const s = (+v).toFixed(n); return /^-0\.?0*$/.test(s) ? s.slice(1) : s; };
+function table() {
+  if (!R.length) return '<div class="hint">還沒有管嘴。左邊新增設備，或按「載入範例」。</div>';
+  return `<table><tr><th>設備</th><th>管嘴</th><th>節點</th><th>工況</th><th class="r">DX mm</th><th class="r">DY mm</th><th class="r">DZ mm</th><th class="r">RX °</th><th class="r">RY °</th><th class="r">RZ °</th></tr>` + R.map(r => {
+    const s = P.cases.length, hd = n => `<td rowspan="${n}">${esc(r.tag)}</td><td rowspan="${n}">${esc(r.name)}</td><td rowspan="${n}">${esc(r.node)}</td>`;
+    if (r.error) return `<tr>${hd(1)}<td colspan="7" class="err">${esc(r.error)}</td></tr>`;
+    return r.cases.map((c, k) => `<tr>${k ? '' : hd(s)}<td>D${k + 1} ${esc(P.cases[k])}</td>${c.d.map((v, i) => `<td class="r">${F(v, i < 3 ? 2 : 3)}</td>`).join('')}</tr>`).join('');
+  }).join('') + '</table>';
+}
+const warnList = () => { const w = []; R.forEach(r => r.cases.forEach((c, k) => c.warns.forEach(t => { const s = r.tag + '，D' + (k + 1) + '：' + t; if (!w.includes(s)) w.push(s); }))); return w; };
+const ASSUME = ['位移是設備自己熱脹冷縮造成的，管線的推力沒有算進去；殼體局部變形請用管嘴柔性另外考慮。', '設備只有一個固定點，其他鞍座或腳可以自由滑動。滑動端卡住時，實際位移會不同。',
+  '每一段用平均金屬溫度。有保溫時接近流體溫度；裙座、鞍座、支腿溫度較低。', '沒有算內壓造成的伸長、風、地震、塔身彎曲。', '方向：全域 Y 向上，和 pstress、CAESAR II 的 Y 軸向上設定相同。CAESAR 若設成 Z 軸向上，要自己換軸。', '廠家有提供管嘴位移時，以廠家的數值為準。'];
+function report() {
+  const w = warnList();
+  return `<h1>設備管嘴位移計算</h1><p>${esc(P.title)}<br>安裝溫度 ${esc(P.ambient)} °C　${new Date().toLocaleDateString('zh-TW')}　pnozzle __VER2__</p><h2>1 結果</h2>${table()}` +
+    (w.length ? `<h2>2 要注意</h2><ul class="warn">${w.map(t => '<li>' + esc(t) + '</li>').join('')}</ul>` : '') + `<h2>${w.length ? 3 : 2} 計算過程</h2><p>每段伸長 = 長度 × 平均熱膨脹係數 α × （溫度 − 安裝溫度）。長度帶正負號，合計就是管嘴位移。</p>` +
+    R.map(r => `<h3>${esc(r.tag)}　${esc(r.name)}${r.node ? '（節點 ' + esc(r.node) + '）' : ''}</h3>` + (r.error ? `<p class="err">${esc(r.error)}</p>` : r.cases.map((c, k) => `<table><tr><th>D${k + 1} ${esc(P.cases[k])}</th><th>材料</th><th class="r">長度 mm</th><th class="r">溫度 °C</th><th class="r">α ×10⁻⁶/°C</th><th class="r">DX mm</th><th class="r">DY mm</th><th class="r">DZ mm</th></tr>` +
+      c.segs.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(s.mat)}</td><td class="r">${s.L === null ? '' : F(s.L, 0)}</td><td class="r">${s.T === null ? '' : F(s.T, 1)}</td><td class="r">${s.a === null ? '' : F(s.a)}</td>${s.d.map(v => `<td class="r">${F(v)}</td>`).join('')}</tr>`).join('') +
+      `<tr><th colspan="5">合計</th>${c.d.slice(0, 3).map(v => `<th class="r">${F(v)}</th>`).join('')}</tr></table>`).join(''))).join('') +
+    `<h2>${w.length ? 4 : 3} 計算前提</h2><ul>${ASSUME.map(t => '<li>' + t + '</li>').join('')}</ul><p>熱膨脹係數：ASME B31.3 附錄 C 的平均係數（和 pstress 相同）。儲槽液重位移：API 650 附錄 P。學習研究用，正式設計請由負責工程師確認。</p>`;
+}
+let saveT;
+function update() {
+  R = PN.calc(P);
+  const w = warnList(); $('sum').innerHTML = table() + (w.length ? '<div class="hint warn">' + w.map(esc).join('<br>') + '</div>' : '');
+  $('report').innerHTML = report().replace('__VER2__', $('top').querySelector('small').textContent.replace(/^.*版本 /, ''));
+  const v = $('vcase'), old = +v.value || 0; v.innerHTML = P.cases.map((c, k) => `<option value="${k}">D${k + 1} ${esc(c)}</option>`).join(''); v.value = Math.min(old, P.cases.length - 1);
+  draw();
+  clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem('pnozzle', JSON.stringify(P)); } catch {} }, 300);
+}
+
+// ---------- 3D ----------
+const V = {yaw: Math.PI / 4, pitch: Math.atan(Math.SQRT1_2), zoom: 1, px: 0, py: 0};
+function geom() {
+  const e = P.eqs[cur], k = +$('vcase').value || 0, L = [], T = [];     // L: [p, 熱位移, q, 熱位移, 種類]
+  if (!e) return {L, T};
+  const rs = R.filter(r => r.eq === cur && !r.error), z3 = [0, 0, 0];
+  const ring = (c, ax, r, d, dr) => { const [u, v] = ax === 'Y' ? [[1, 0, 0], [0, 0, 1]] : ax === 'X' ? [[0, 1, 0], [0, 0, 1]] : [[1, 0, 0], [0, 1, 0]], N = 28, o = [];
+    for (let i = 0; i <= N; i++) { const a = i / N * 2 * Math.PI, w = u.map((x, j) => x * Math.cos(a) + v[j] * Math.sin(a)); o.push([w.map((x, j) => c[j] + x * r), w.map((x, j) => d[j] + x * dr)]); }
+    for (let i = 0; i < N; i++) L.push([...o[i], ...o[i + 1], 'v']); return o; };
+  const cyl = (a, da, b, db, ax, r, dr) => { const p = ring(a, ax, r, da, dr), q = ring(b, ax, r, db, dr); for (const i of [0, 7, 14, 21]) L.push([...p[i], ...q[i], 'v']); };
+  const probe = nz => { const q = {...P, eqs: [{...e, nozzles: [nz]}]}, r = PN.calc(q)[0]; return r.error ? null : r.cases[k]; };   // 借計算核心算任一點的位移
+  const far = Math.max(1000, ...rs.map(r => Math.hypot(r.cases[k].p1[0], r.cases[k].p1[2])));
+  if (e.type === 'vert') { const r = (num(e.od) && e.od > 0 ? e.od / 2 : far * 0.75);
+    const base = probe({elev: e.zones.length ? Math.max(...e.zones.filter(z => z.kind !== 'sup').map(z => +z.to)) : 0, az: 0, R: 0});
+    if (base) { let y = +e.Es, d = [0, 0, 0]; const add = base.segs.filter(s => !s.dir).map(s => s.d)[0] || z3; d = add.slice();
+      for (const s of base.segs.filter(s => s.name.endsWith('　垂直') && !s.neck)) { const y2 = y + s.L, d2 = d.map((x, i) => x + s.d[i]); cyl([0, y, 0], d, [0, y2, 0], d2, 'Y', r, r * s.eps); y = y2; d = d2; } } }
+  if (e.type === 'horz' && num(e.od)) { const Z = [...e.zones].filter(z => num(z.from) && num(z.to)).sort((a, b) => a.from - b.from), y = (+e.Hs || 0) + e.od / 2, at = s => e.axis === 'X' ? [s, y, 0] : [0, y, s];
+    for (const z of Z) { const a = probe({s: z.from + 1e-3, dir: '+Y', R: 0, h: 0}), b = probe({s: z.to - 1e-3, dir: '+Y', R: 0, h: 0}); if (a && b) cyl(at(z.from), a.d0, at(z.to), b.d0, e.axis, e.od / 2, 0); }
+    const f = probe({s: 0, dir: '+Y', R: 0, h: 0}); if (f && e.Hs > 0) for (const o of [-e.od * .35, e.od * .35]) { const p = e.axis === 'X' ? [0, 0, o] : [o, 0, 0]; L.push([p, z3, p.map((x, i) => x + (i === 1 ? y : 0)), f.d0, 'v']); } }
+  if (e.type === 'tank' && num(e.D)) { const h = Math.max(1000, ...e.H.filter(num)), f = probe({L: 0, az: 0, p: 0}); const g = f ? f.segs.find(s => s.eps !== null) : null, ep = g ? g.eps : 0; cyl(z3, z3, [0, h, 0], [0, h * ep, 0], 'Y', e.D / 2, e.D / 2 * ep); }
+  for (const r of rs) { const c = r.cases[k]; L.push([c.p0, c.d0, c.p1, c.d.slice(0, 3), 'n']); T.push([c.p1, c.d.slice(0, 3), r.name]); }
+  if (e.type === 'point') T.push([z3, z3, '固定點']);
+  return {L, T};
+}
+const proj = p => { const cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch), x = p[0] * cy - p[2] * sy, z = p[0] * sy + p[2] * cy; return [x, -(p[1] * cp - z * sp)]; };
+function draw() {
+  const cv = $('cv'), W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  const dp = devicePixelRatio || 1; cv.width = W * dp; cv.height = H * dp; const c = cv.getContext('2d'); c.scale(dp, dp); c.clearRect(0, 0, W, H);
+  const {L, T} = geom(), pts = L.flatMap(l => [l[0], l[2]]).concat(T.map(t => t[0]));
+  if (!pts.length) { c.fillStyle = '#333'; c.font = '14px sans-serif'; c.fillText('填好設備資料後，這裡會畫出來。', 20, 30); $('vinfo').textContent = ''; return; }
+  const size = Math.max(1, ...[0, 1, 2].map(i => Math.max(...pts.map(p => p[i])) - Math.min(...pts.map(p => p[i])))), mx = Math.max(1e-9, ...L.flatMap(l => [l[1], l[3]]).flat().map(Math.abs));
+  let k = +$('vscale').value; if (!k) { const r = size * 0.08 / mx, e = 10 ** Math.floor(Math.log10(r)); k = Math.max(1, [1, 2, 5].map(q => q * e).filter(q => q <= r).pop() || 1); if (mx < 1e-6) k = 1; }
+  $('vinfo').textContent = '位移放大 ' + k + ' 倍';
+  const hot = (p, d) => p.map((x, i) => x + d[i] * k), all = L.flatMap(l => [l[0], l[2], hot(l[0], l[1]), hot(l[2], l[3])]).concat(T.map(t => t[0])).map(proj);
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const sc = Math.min((W - 130) / Math.max(1, Math.max(...xs) - Math.min(...xs)), (H - 70) / Math.max(1, Math.max(...ys) - Math.min(...ys))) * V.zoom;
+  const S = p => { const q = proj(p); return [W / 2 + V.px + (q[0] - cx) * sc, H / 2 + V.py + (q[1] - cy) * sc]; };
+  const line = (a, b, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); };
+  for (const l of L) line(S(l[0]), S(l[2]), l[4] === 'n' ? '#456' : '#b3bdc8', l[4] === 'n' ? 3 : 1);
+  for (const l of L) line(S(hot(l[0], l[1])), S(hot(l[2], l[3])), l[4] === 'n' ? '#d22' : 'rgba(221,60,40,.55)', l[4] === 'n' ? 3 : 1);
+  c.font = 'bold 12px "Microsoft JhengHei UI", sans-serif';
+  for (const [p, d, n] of T) { const a = S(p), b = S(hot(p, d)); c.fillStyle = '#456'; c.beginPath(); c.arc(...a, 4, 0, 7); c.fill(); if (n !== '固定點') { c.fillStyle = '#d22'; c.beginPath(); c.arc(...b, 4, 0, 7); c.fill(); } c.fillStyle = '#000'; c.fillText(n, b[0] + 8, b[1] - 6); }
+  const o = [40, H - 40]; for (const [v, t, col] of [[[1, 0, 0], 'X', '#d22'], [[0, 1, 0], 'Y', '#1f7d45'], [[0, 0, 1], 'Z', '#2d6cc0']]) { const q = proj(v); line(o, [o[0] + q[0] * 26, o[1] + q[1] * 26], col, 2); c.fillStyle = col; c.fillText(t, o[0] + q[0] * 34 - 4, o[1] + q[1] * 34 + 4); }
+}
+const view = v => { [V.yaw, V.pitch] = {iso: [Math.PI / 4, Math.atan(Math.SQRT1_2)], front: [0, 0], top: [0, Math.PI / 2], side: [-Math.PI / 2, 0]}[v]; V.zoom = 1; V.px = V.py = 0; draw(); };
+(() => { const cv = $('cv'); let g = null;      // 和 pstress、psteel 的 3D 操作一樣
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { g = {x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey}; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => { if (!g) return; if (e.buttons & 2) g.pan = true; const dx = e.clientX - g.x, dy = e.clientY - g.y; g.x = e.clientX; g.y = e.clientY;
+    if (g.pan) { V.px += dx; V.py += dy; } else { V.yaw += dx * Math.PI / 360; V.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, V.pitch + dy * Math.PI / 360)); } draw(); });
+  for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, () => g = null);
+  cv.addEventListener('wheel', e => { e.preventDefault(); const f = e.deltaY < 0 ? 1.15 : 1 / 1.15, r = cv.getBoundingClientRect(), mx = e.clientX - r.left - r.width / 2, my = e.clientY - r.top - r.height / 2; V.px = mx - (mx - V.px) * f; V.py = my - (my - V.py) * f; V.zoom *= f; draw(); }, {passive: false});
+  cv.addEventListener('dblclick', () => { V.zoom = 1; V.px = V.py = 0; draw(); }); addEventListener('resize', draw);
+  document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => view(b.dataset.v)); $('vcase').onchange = $('vscale').onchange = draw; })();
+
+// ---------- 檔案 ----------
+const say = t => { $('status').textContent = t; };
+const dlg = (t, h) => { $('dt').textContent = t; $('db').innerHTML = h; $('dlg').showModal(); };
+const down = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); say('已下載 ' + name); };
+const fname = () => (P.title || '管嘴位移').replace(/[\\/:*?"<>|]/g, '_').slice(0, 60);
+const readJson = async f => { try { return JSON.parse((await f.text()).replace(/^\uFEFF/, '')); } catch { throw new PN.Bad('檔案不是正確的 JSON'); } };
+function load(d) {
+  if (!d || !String(d.format || '').startsWith('pnozzle') || !Array.isArray(d.eqs) || !Array.isArray(d.cases) || !d.cases.length) throw new PN.Bad('這不是 pnozzle 存的檔案');
+  if (d.eqs.some(e => !TYPES[e.type] || !Array.isArray(e.nozzles) || (['vert', 'horz'].includes(e.type) && !Array.isArray(e.zones)))) throw new PN.Bad('檔案內容不完整');
+  // 檔案裡的值會放進畫面，只留文字、數字
+  const ok = v => v === null || ['string', 'number', 'boolean'].includes(typeof v) ? (typeof v === 'string' ? v.slice(0, 200) : v) : Array.isArray(v) ? v.map(ok) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ok(x)]));
+  d = ok(d); const NUM = new Set(['from', 'to', 'alpha', 'alphaS', 'Es', 'od', 'Hs', 'D', 't', 'G', 'E', 'elev', 'attach', 'az', 'R', 's', 'h', 'x', 'y', 'z', 'L', 'p', 'ambient']);
+  const n = v => num(v) ? +v : null, fix = o => { for (const k in o) { if (NUM.has(k)) o[k] = n(o[k]); else if (['T', 'Ts', 'H'].includes(k)) o[k] = (o[k] || []).map(n); else if (k === 'base') o[k] = (o[k] || []).map(b => (b || []).map(n)); else if (o[k] && typeof o[k] === 'object') Array.isArray(o[k]) ? o[k].forEach(x => x && typeof x === 'object' && fix(x)) : fix(o[k]); } };
+  fix(d); d.cases = d.cases.slice(0, 9).map(String); P = d; cur = 0; form(); update();
+}
+const guard = f => async (...a) => { try { await f(...a); } catch (e) { if (!(e instanceof PN.Bad)) console.error(e); dlg('沒有完成', '<pre class="err">' + esc(e.message) + '</pre>'); } };
+const btn = (id, ic, t) => $(id).innerHTML = ic + '<span>' + t + '</span>';
+btn('bOpen', ICONS['開模型'], '開檔'); btn('bSave', ICONS['存模型'], '存檔'); btn('bPs', ICONS['下載報表'], '寫入 pstress'); btn('bCsv', ICONS['下載報表'], '匯出 CSV'); btn('bPrint', ICONS['列印報表'], '列印報表'); btn('bRep', ICONS['下載報表'], '下載報表'); btn('bHelp', ICONS['說明'], '說明');
+$('bOpen').onclick = () => $('fOpen').click(); $('bPs').onclick = () => $('fPs').click(); $('dx').onclick = () => $('dlg').close();
+$('fOpen').onchange = guard(async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) { load(await readJson(f)); say('已開啟 ' + f.name); } });
+$('bSave').onclick = () => down(fname() + '.pnozzle.json', JSON.stringify({...P, format: 'pnozzle v1'}, null, 1), 'application/json');
+$('fPs').onchange = guard(async ev => { const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  const o = PN.mergePstress(await readJson(f), P, R), n = f.name.replace(/\.json$/i, '') + '_管嘴位移.json';
+  down(n, JSON.stringify(o.model, null, 1), 'application/json'); dlg('已寫入 pstress 模型', '<p>另存成新檔 <b>' + esc(n) + '</b>，原來的檔案沒有改。用 pstress 開這個新檔就可以分析。</p><pre>' + esc(o.log.join('\n')) + '</pre>'); });
+$('bCsv').onclick = guard(() => { const rows = [['設備', '管嘴', '節點', '向量', '工況', 'DX mm', 'DY mm', 'DZ mm', 'RX deg', 'RY deg', 'RZ deg', 'DX in', 'DY in', 'DZ in']];
+  R.forEach(r => r.cases.forEach((c, k) => { if (!r.error) rows.push([r.tag, r.name, r.node, 'D' + (k + 1), P.cases[k], ...c.d.map((v, i) => F(v, i < 3 ? 3 : 5)), ...c.d.slice(0, 3).map(v => F(v / 25.4, 4))]); }));
+  if (rows.length < 2) throw new PN.Bad('還沒有算好的管嘴');
+  const q = (v, i) => { let s = String(v ?? ''); if (i < 5 && /^[=+\-@\t]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  down(fname() + '_管嘴位移.csv', '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv'); });
+$('bPrint').onclick = () => print();
+$('bRep').onclick = () => down(fname() + '_管嘴位移報表.html', '<!DOCTYPE html><html lang="zh-Hant"><meta charset="utf-8"><title>設備管嘴位移計算</title><style>' + document.querySelector('style').textContent + 'body{background:#fff}#report{border:none}</style><div id="report">' + $('report').innerHTML + '</div></html>', 'text/html');
+$('bHelp').onclick = () => dlg('使用說明', `<ol><li>填安裝溫度和工況。每個工況就是一組溫度（D1、D2…）。</li><li>新增設備，選型式，填固定點、分段溫度、尺寸。右邊會馬上算，不用按執行。</li><li>填管嘴的位置和節點號。</li><li>按「寫入 pstress」選模型檔，位移會寫到對應節點並另存新檔。用 CAESAR II 時，把表上的 DX～RZ 填到位移欄位，或匯出 CSV。</li></ol><p><b>計算前提</b></p><ul>${ASSUME.map(t => '<li>' + t + '</li>').join('')}</ul><p>資料只留在這台電腦的瀏覽器，不會上傳。關掉再開會接著上次的內容，但換電腦要先存檔。</p>`);
+$('bSample').onclick = () => { if (P.eqs.length && !confirm('載入範例會蓋掉目前的內容，要繼續嗎？')) return; load(clone(SAMPLE)); say('已載入範例'); };
+$('bNew').onclick = () => { if (P.eqs.length && !confirm('清空目前的內容，要繼續嗎？')) return; blank(); say(''); };
+$('t3').onclick = () => tab(true); $('tr').onclick = () => tab(false);
+function tab(a) { $('p3').style.display = a ? '' : 'none'; $('report').style.display = a ? 'none' : ''; $('t3').classList.toggle('on', a); $('tr').classList.toggle('on', !a); if (a) draw(); }
+const blank = () => load({format: 'pnozzle v1', title: '', ambient: 21, cases: ['操作'], eqs: []});
+try { load(JSON.parse(localStorage.getItem('pnozzle'))); } catch { blank(); }
+</script>
+</body>
+</html>
